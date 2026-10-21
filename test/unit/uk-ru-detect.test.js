@@ -2,7 +2,7 @@
  * Tests for Ukrainian/Russian language detection
  * Based on UkrTwi.pm validated approach
  *
- * Run with: node test/unit/uk-ru-detect.test.js
+ * Run with: npx jest test/unit
  */
 
 const {
@@ -12,42 +12,6 @@ const {
   detectLanguageWithUkRu,
 } = require('../../src/js/content/shared/uk-ru-detect.js');
 
-// Simple test framework
-let testsPassed = 0;
-let testsFailed = 0;
-let currentSuite = '';
-
-function describe(name, fn) {
-  console.log(`\n${name}`);
-  currentSuite = name;
-  fn();
-}
-
-function it(name, fn) {
-  try {
-    fn();
-    testsPassed++;
-    console.log(`  ✓ ${name}`);
-  } catch (error) {
-    testsFailed++;
-    console.log(`  ✗ ${name}`);
-    console.log(`    ${error.message}`);
-  }
-}
-
-function expect(actual) {
-  return {
-    toBe(expected) {
-      if (actual !== expected) {
-        throw new Error(
-          `Expected ${JSON.stringify(expected)} but got ${JSON.stringify(actual)}`
-        );
-      }
-    },
-  };
-}
-
-// Tests
 describe('Ukrainian/Russian Language Detection', () => {
   describe('isUkrainian()', () => {
     it('detects Ukrainian by exclusive letters', () => {
@@ -258,13 +222,3 @@ describe('Ukrainian/Russian Language Detection', () => {
     });
   });
 });
-
-// Print summary
-console.log(`\n${'='.repeat(50)}`);
-console.log(`Tests passed: ${testsPassed}`);
-console.log(`Tests failed: ${testsFailed}`);
-console.log(`Total: ${testsPassed + testsFailed}`);
-console.log(`${'='.repeat(50)}`);
-
-// Exit with appropriate code
-process.exit(testsFailed > 0 ? 1 : 0);

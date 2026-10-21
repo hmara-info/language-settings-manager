@@ -221,11 +221,6 @@
         "http://*.hmara.info:3000/*"
       ],
       "js": ["content.bundle.js"]
-    },
-    {
-      "matches": ["https://duckduckgo.com/*", "https://*.duckduckgo.com/*"],
-      "js": ["content.bundle.js"],
-      "run_at": "document_start"
     }
   ],
   "manifest_version": 3,
@@ -425,11 +420,19 @@
     "https://www.google.cat/*",
     "https://www.youtube.com/*",
     "https://myaccount.google.com/*",
-    "https://*.hmara.info/*",
+    "https://*.hmara.info/*"
+  ],
+  "optional_host_permissions": [
     "https://duckduckgo.com/*",
     "https://*.duckduckgo.com/*"
   ],
-  "permissions": ["storage", "notifications", "declarativeNetRequest"],
+  "permissions": [
+    "storage",
+    "notifications",
+    "declarativeNetRequest",
+    "scripting",
+    "activeTab"
+  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'; img-src * data: 'self'; connect-src https://*.hmara.info;"
   },

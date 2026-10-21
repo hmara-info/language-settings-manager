@@ -1,6 +1,6 @@
 {
   "name": "language-settings-manager",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Лагідна Українізація",
   "scripts": {
     "dev": "cross-env NODE_ENV=development webpack --mode development",
@@ -118,10 +118,32 @@
             }
           ]
         ]
+      },
+      "test": {
+        "presets": [
+          [
+            "@babel/preset-env",
+            {
+              "targets": {
+                "node": "current"
+              }
+            }
+          ]
+        ],
+        "plugins": [
+          [
+            "@babel/plugin-proposal-class-properties"
+          ]
+        ]
       }
     }
   },
   "pre-commit": [
     "format"
-  ]
+  ],
+  "jest": {
+    "moduleNameMapper": {
+      "^webextension-polyfill$": "<rootDir>/test/unit/__mocks__/webextension-polyfill.js"
+    }
+  }
 }

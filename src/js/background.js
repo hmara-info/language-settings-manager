@@ -1,5 +1,11 @@
 import { sendEvent, reportError, updateLocalFeatures } from './networking';
-import { storageGetSync, FEATURES, updateRuntimeFeatures } from './util';
+import {
+  storageGet,
+  storageSet,
+  storageGetSync,
+  FEATURES,
+  updateRuntimeFeatures,
+} from './util';
 import browser from 'webextension-polyfill';
 import setupGoogleRewrite from './google-rewrite';
 import {
@@ -7,6 +13,20 @@ import {
   setGoogleUILangugagesRequest,
 } from './content/shared/google-ui-languages';
 import { trackAchievement } from './achievements';
+/// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
+import { OPTIONAL_SITES } from './optional-sites';
+import {
+  hasPermission,
+  requestPermission,
+  matchOptionalSite,
+  sitesForOrigins,
+} from './permissions';
+import {
+  registerOptionalContentScript,
+  unregisterOptionalContentScript,
+  syncOptionalSites,
+} from './background-permissions';
+/// #endif
 
 browser.runtime.onInstalled.addListener(function (details) {
   // This needs to be the same for Chrome, FF and everybody else
@@ -18,16 +38,31 @@ browser.runtime.onInstalled.addListener(function (details) {
     browser.runtime.openOptionsPage();
   }
   /// #endif
+
+  /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
+  if (details.reason === 'update') {
+    syncOptionalSites()
+      .then(() => announceNewOptionalSites())
+      .catch((e) => reportError('Failed to sync optional sites on update', e));
+  }
+  /// #endif
 });
 
 /// #if PLATFORM == 'CHROME'
-browser.action.onClicked.addListener(() => {
-  browser.runtime.openOptionsPage();
+browser.action.onClicked.addListener((tab) => {
+  browser.action.setBadgeText({ text: '' });
+  if (!requestOptionalSiteForTab(tab)) {
+    browser.runtime.openOptionsPage();
+  }
 });
 /// #endif
 
 /// #if PLATFORM == 'FIREFOX'
-browser.browserAction.onClicked.addListener(() => {
+browser.browserAction.onClicked.addListener((tab) => {
+  browser.browserAction.setBadgeText({ text: '' });
+  if (requestOptionalSiteForTab(tab)) {
+    return;
+  }
   if (navigator.userAgent.toLowerCase().includes('android')) {
     // Firefox Android has a bug in openOptionsPage()
     // create a tab instead
@@ -66,6 +101,10 @@ updateLocalFeatures()
   })
   .then(() => {
     setupMessaging();
+
+    /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
+    setupOptionalSites();
+    /// #endif
 
     /// #if PLATFORM != 'SAFARI' && PLATFORM != 'SAFARI-IOS'
     // Notifications API is not available on Safari at the moment
@@ -175,3 +214,88 @@ function checkConfigured() {
     }
   });
 }
+
+/// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
+/**
+ * Optional sites (DuckDuckGo, ...) are declared as optional host permissions,
+ * so adding one never prompts on update. The user enables a site either from
+ * the options page or by clicking the toolbar icon while on that site.
+ * Permission changes from any of these places end up here, where the content
+ * script gets (un)registered.
+ */
+function setupOptionalSites() {
+  browser.permissions.onAdded.addListener((permissions) => {
+    sitesForOrigins(permissions.origins).forEach((siteId) =>
+      registerOptionalContentScript(siteId).catch((e) =>
+        reportError(`Failed to register content script for ${siteId}`, e)
+      )
+    );
+  });
+
+  browser.permissions.onRemoved.addListener((permissions) => {
+    sitesForOrigins(permissions.origins).forEach((siteId) =>
+      unregisterOptionalContentScript(siteId).catch((e) =>
+        reportError(`Failed to unregister content script for ${siteId}`, e)
+      )
+    );
+  });
+
+  syncOptionalSites().catch((e) => {
+    reportError('Failed to initialize optional sites', e);
+  });
+}
+
+/**
+ * Toolbar icon clicked while on an optional site: ask for access right away.
+ * `activeTab` makes tab.url visible here without any extra permission, and the
+ * click is the user gesture permissions.request() needs, so this must stay
+ * synchronous up to the request.
+ * @returns {boolean} true when the click was consumed by a permission request
+ */
+function requestOptionalSiteForTab(tab) {
+  const siteId = matchOptionalSite(tab && tab.url);
+  if (!siteId || !FEATURES[OPTIONAL_SITES[siteId].featureFlag]) {
+    return false;
+  }
+
+  requestPermission(siteId)
+    .then((granted) => {
+      sendEvent('optionalSitePermission', { siteId, granted, src: 'icon' });
+      if (!granted) {
+        return browser.runtime.openOptionsPage();
+      }
+      // onAdded registers the content script; reload so it runs on this page
+      return registerOptionalContentScript(siteId).then(() =>
+        browser.tabs.reload(tab.id)
+      );
+    })
+    .catch((e) => reportError(`Permission request for ${siteId} failed`, e));
+  return true;
+}
+
+/**
+ * After an update that brought new optional sites, put a badge on the icon
+ * once per site. No notifications: they are unreliable for this on Firefox,
+ * missing on Android and Safari, and far too loud for an opt-in feature.
+ */
+async function announceNewOptionalSites() {
+  const { announcedOptionalSites = [] } = await storageGet(
+    'announcedOptionalSites'
+  );
+  const fresh = [];
+  for (const siteId of Object.keys(OPTIONAL_SITES)) {
+    if (announcedOptionalSites.includes(siteId)) continue;
+    if (!FEATURES[OPTIONAL_SITES[siteId].featureFlag]) continue;
+    if (await hasPermission(siteId)) continue;
+    fresh.push(siteId);
+  }
+  if (fresh.length === 0) return;
+
+  const action = browser.action || browser.browserAction;
+  await action.setBadgeBackgroundColor({ color: '#009393' });
+  await action.setBadgeText({ text: String(fresh.length) });
+  await storageSet({
+    announcedOptionalSites: [...announcedOptionalSites, ...fresh],
+  });
+}
+/// #endif

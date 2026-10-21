@@ -275,6 +275,44 @@ input[type='button']:disabled {
   margin-top: 30px;
 }
 
+#optionalSites .hint {
+  margin: 0;
+  font-size: 1rem;
+  color: #707070;
+}
+
+#optionalSitesList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#optionalSitesList .site-toggle {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-items: center;
+  cursor: pointer;
+}
+
+#optionalSitesList .site-toggle input {
+  grid-row: span 2;
+  transform: scale(1.4);
+  accent-color: #009393;
+}
+
+#optionalSitesList .site-name {
+  font-weight: 500;
+}
+
+#optionalSitesList .site-description {
+  font-size: 1rem;
+  color: #707070;
+}
+
 #options #reset {
   display: flex;
   flex-direction: row;

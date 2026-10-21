@@ -222,11 +222,6 @@
         "http://dev.hmara.info/*"
       ],
       "js": ["content.bundle.js"]
-    },
-    {
-      "matches": ["https://duckduckgo.com/*", "https://*.duckduckgo.com/*"],
-      "js": ["content.bundle.js"],
-      "run_at": "document_start"
     }
   ],
   "manifest_version": 2,
@@ -235,6 +230,7 @@
     "notifications",
     "webRequest",
     "webRequestBlocking",
+    "activeTab",
     "https://*.hmara.info/*",
     "https://hmara.info/*",
     "http://dev.hmara.info/*",
@@ -431,7 +427,9 @@
     "https://www.google.co.zm/*",
     "https://www.google.co.zw/*",
     "https://www.google.cat/*",
-    "https://www.facebook.com/*",
+    "https://www.facebook.com/*"
+  ],
+  "optional_permissions": [
     "https://duckduckgo.com/*",
     "https://*.duckduckgo.com/*"
   ],
