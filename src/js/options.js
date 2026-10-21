@@ -8,7 +8,17 @@ import {
   storageSetSync,
   getMessage,
   localizeHtmlPage,
+  FEATURES,
+  updateRuntimeFeatures,
 } from './util';
+/// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
+import { OPTIONAL_SITES } from './optional-sites';
+import {
+  hasPermission,
+  requestPermission,
+  revokePermission,
+} from './permissions';
+/// #endif
 
 let onboarding = true;
 
@@ -166,6 +176,10 @@ storageGetSync('userSettings').then((settings) => {
   }
 
   updatePermissionsState();
+
+  /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
+  updateRuntimeFeatures().then(renderOptionalSites);
+  /// #endif
 });
 
 // Bind events
@@ -210,6 +224,62 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 // Functions
+
+/// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
+// Optional sites: one toggle per site. Only shown once the user has finished
+// the language setup, and only for sites whose feature flag is on.
+async function renderOptionalSites() {
+  const list = document.getElementById('optionalSitesList');
+  list.innerHTML = '';
+
+  const sites = Object.values(OPTIONAL_SITES).filter(
+    (site) => FEATURES[site.featureFlag]
+  );
+  if (sites.length === 0) return;
+
+  for (const site of sites) {
+    const granted = await hasPermission(site.id);
+    const item = document.createElement('li');
+    item.innerHTML = `
+      <label class="site-toggle">
+        <input type="checkbox" name="site" value="${site.id}" />
+        <span class="site-name"></span>
+        <span class="site-description"></span>
+      </label>`;
+    item.querySelector('input').checked = granted;
+    item.querySelector('.site-name').textContent = site.name;
+    item.querySelector('.site-description').textContent = site.description;
+    // `click`, not `change`: Firefox only accepts permissions.request()
+    // from a handler of a direct user input event
+    item.querySelector('input').addEventListener('click', toggleOptionalSite);
+    list.appendChild(item);
+  }
+
+  document.getElementById('optionalSites').classList.remove('hidden');
+}
+
+function toggleOptionalSite(e) {
+  const checkbox = e.target;
+  const siteId = checkbox.value;
+
+  if (checkbox.checked) {
+    // Must be called synchronously from the click handler
+    requestPermission(siteId).then((granted) => {
+      checkbox.checked = granted;
+      sendEvent('optionalSitePermission', { siteId, granted, src: 'options' });
+    });
+  } else {
+    revokePermission(siteId).then((removed) => {
+      checkbox.checked = !removed;
+      sendEvent('optionalSitePermission', {
+        siteId,
+        granted: !removed,
+        src: 'options',
+      });
+    });
+  }
+}
+/// #endif
 
 function updatePermissionsState() {
   let is_18 = document.querySelector(

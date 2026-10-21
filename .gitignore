@@ -188,3 +188,10 @@ fastlane/test_output
 # https://github.com/johnno1962/injectionforxcode
 
 iOSInjectionProject/
+
+# Local build artifacts and secrets
+*.crx
+*.pem
+*.zip
+text-samples.json
+test/e2e/google-session.json

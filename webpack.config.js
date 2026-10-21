@@ -118,8 +118,19 @@ var options = {
           transform(content) {
             const json = JSON.parse(content);
             json.version = PACKAGE.version;
-            if (env.NODE_ENV !== 'development') {
-              return JSON.stringify(json, undefined, 2);
+            if (env.NODE_ENV === 'development') {
+              // Unpacked dev builds have no way to grant optional host
+              // permissions (Puppeteer cannot click the native prompt), so
+              // grant them at install. The content scripts still go through
+              // the dynamic registration path, same as in production.
+              if (json.optional_host_permissions) {
+                json.host_permissions.push(...json.optional_host_permissions);
+                delete json.optional_host_permissions;
+              }
+              if (json.optional_permissions) {
+                json.permissions.push(...json.optional_permissions);
+                delete json.optional_permissions;
+              }
             }
 
             return JSON.stringify(json, undefined, 2);
