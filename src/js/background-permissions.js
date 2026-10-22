@@ -1,7 +1,6 @@
 /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
 import browser from 'webextension-polyfill';
-import { OPTIONAL_SITES } from './optional-sites';
-import { hasPermission } from './permissions';
+import { OPTIONAL_SITES, hasPermission } from './permissions';
 
 // Firefox (Manifest V2): contentScripts.register() handles are not persisted,
 // so we keep them here and re-register on every startup.

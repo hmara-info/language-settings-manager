@@ -12,8 +12,8 @@ import {
   updateRuntimeFeatures,
 } from './util';
 /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
-import { OPTIONAL_SITES } from './optional-sites';
 import {
+  OPTIONAL_SITES,
   hasPermission,
   requestPermission,
   revokePermission,
