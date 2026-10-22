@@ -14,8 +14,8 @@ import {
 } from './content/shared/google-ui-languages';
 import { trackAchievement } from './achievements';
 /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
-import { OPTIONAL_SITES } from './optional-sites';
 import {
+  OPTIONAL_SITES,
   hasPermission,
   requestPermission,
   matchOptionalSite,
@@ -26,6 +26,10 @@ import {
   unregisterOptionalContentScript,
   syncOptionalSites,
 } from './background-permissions';
+
+// Sync cache of granted optional sites so the icon-click handler can decide
+// without awaiting (Firefox drops the user gesture on yield).
+const knownGrantedOptionalSites = new Set();
 /// #endif
 
 browser.runtime.onInstalled.addListener(function (details) {
@@ -40,10 +44,12 @@ browser.runtime.onInstalled.addListener(function (details) {
   /// #endif
 
   /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
+  // Registration is handled by setupOptionalSites() on every startup; here we
+  // only badge the icon for newly introduced optional sites.
   if (details.reason === 'update') {
-    syncOptionalSites()
-      .then(() => announceNewOptionalSites())
-      .catch((e) => reportError('Failed to sync optional sites on update', e));
+    announceNewOptionalSites().catch((e) =>
+      reportError('Failed to announce optional sites on update', e)
+    );
   }
   /// #endif
 });
@@ -225,24 +231,38 @@ function checkConfigured() {
  */
 function setupOptionalSites() {
   browser.permissions.onAdded.addListener((permissions) => {
-    sitesForOrigins(permissions.origins).forEach((siteId) =>
+    sitesForOrigins(permissions.origins).forEach((siteId) => {
+      knownGrantedOptionalSites.add(siteId);
       registerOptionalContentScript(siteId).catch((e) =>
         reportError(`Failed to register content script for ${siteId}`, e)
-      )
-    );
+      );
+    });
   });
 
   browser.permissions.onRemoved.addListener((permissions) => {
-    sitesForOrigins(permissions.origins).forEach((siteId) =>
+    sitesForOrigins(permissions.origins).forEach((siteId) => {
+      knownGrantedOptionalSites.delete(siteId);
       unregisterOptionalContentScript(siteId).catch((e) =>
         reportError(`Failed to unregister content script for ${siteId}`, e)
-      )
-    );
+      );
+    });
   });
 
-  syncOptionalSites().catch((e) => {
-    reportError('Failed to initialize optional sites', e);
-  });
+  syncOptionalSites()
+    .then(() => refreshKnownGrantedOptionalSites())
+    .catch((e) => {
+      reportError('Failed to initialize optional sites', e);
+    });
+}
+
+async function refreshKnownGrantedOptionalSites() {
+  for (const siteId of Object.keys(OPTIONAL_SITES)) {
+    if (await hasPermission(siteId)) {
+      knownGrantedOptionalSites.add(siteId);
+    } else {
+      knownGrantedOptionalSites.delete(siteId);
+    }
+  }
 }
 
 /**
@@ -257,6 +277,11 @@ function requestOptionalSiteForTab(tab) {
   if (!siteId || !FEATURES[OPTIONAL_SITES[siteId].featureFlag]) {
     return false;
   }
+  // Already granted: let the caller open options instead of re-requesting
+  // and reloading the tab.
+  if (knownGrantedOptionalSites.has(siteId)) {
+    return false;
+  }
 
   requestPermission(siteId)
     .then((granted) => {
@@ -264,6 +289,7 @@ function requestOptionalSiteForTab(tab) {
       if (!granted) {
         return browser.runtime.openOptionsPage();
       }
+      knownGrantedOptionalSites.add(siteId);
       // onAdded registers the content script; reload so it runs on this page
       return registerOptionalContentScript(siteId).then(() =>
         browser.tabs.reload(tab.id)

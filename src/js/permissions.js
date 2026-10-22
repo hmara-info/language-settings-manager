@@ -1,7 +1,30 @@
 /// #if PLATFORM != 'SAFARI-IOS'
 import browser from 'webextension-polyfill';
 /// #endif
-import { OPTIONAL_SITES } from './optional-sites';
+
+/**
+ * Registry of websites with optional permissions.
+ *
+ * These sites are declared in optional_host_permissions (Chrome) /
+ * optional_permissions (Firefox), so adding one never prompts on update.
+ * The user enables a site from the options page or by clicking the toolbar
+ * icon while on that site; the content script is then registered dynamically.
+ *
+ * To add a new optional site:
+ * 1. Add an entry here with name, patterns, featureFlag, and description
+ * 2. Add the URL patterns to optional_host_permissions (Chrome) or
+ *    optional_permissions (Firefox) in the manifests
+ * 3. Create the content handler in src/js/content/ and add to routing.js
+ */
+export const OPTIONAL_SITES = {
+  duckduckgo: {
+    id: 'duckduckgo',
+    name: 'DuckDuckGo',
+    patterns: ['https://duckduckgo.com/*', 'https://*.duckduckgo.com/*'],
+    featureFlag: 'CT_DUCKDUCKGO',
+    description: 'Фільтрувати результати пошуку за мовою на DuckDuckGo',
+  },
+};
 
 /**
  * Check if we have permission for an optional site
