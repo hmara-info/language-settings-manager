@@ -12,5 +12,6 @@
   "CT_LINKEDIN": false,
   "CT_YOUTUBE": false,
   "CT_HMARA": true,
-  "CT_DUCKDUCKGO": true
+  "CT_DUCKDUCKGO": true,
+  "HOST_ACCESS_REQUEST": true
 }

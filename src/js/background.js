@@ -56,28 +56,28 @@ browser.runtime.onInstalled.addListener(function (details) {
 
 /// #if PLATFORM == 'CHROME'
 browser.action.onClicked.addListener((tab) => {
-  browser.action.setBadgeText({ text: '' });
-  if (!requestOptionalSiteForTab(tab)) {
-    browser.runtime.openOptionsPage();
+  // Synchronous first: the click is the gesture permissions.request() needs
+  const consumed = requestOptionalSiteForTab(tab);
+  openOptionsAfterBadge(browser.action, consumed);
+});
+/// #endif
+
+/// #if PLATFORM == 'CHROME'
+// Registered at the top level, so that the navigation waking up the service
+// worker is not missed.
+browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  // 'loading' fires several times per navigation, and Chrome rate-limits
+  // repeated requests; 'complete' fires once, after the new origin committed.
+  if (changeInfo.status === 'complete') {
+    addHostAccessRequests(tabId);
   }
 });
 /// #endif
 
 /// #if PLATFORM == 'FIREFOX'
 browser.browserAction.onClicked.addListener((tab) => {
-  browser.browserAction.setBadgeText({ text: '' });
-  if (requestOptionalSiteForTab(tab)) {
-    return;
-  }
-  if (navigator.userAgent.toLowerCase().includes('android')) {
-    // Firefox Android has a bug in openOptionsPage()
-    // create a tab instead
-    // https://bugzilla.mozilla.org/show_bug.cgi?id=1795449
-    return browser.tabs.create({
-      url: browser.runtime.getURL('options.html'),
-    });
-  }
-  browser.runtime.openOptionsPage();
+  const consumed = requestOptionalSiteForTab(tab);
+  openOptionsAfterBadge(browser.browserAction, consumed);
 });
 /// #endif
 
@@ -240,7 +240,9 @@ function setupOptionalSites() {
   });
 
   browser.permissions.onRemoved.addListener((permissions) => {
-    sitesForOrigins(permissions.origins).forEach((siteId) => {
+    sitesForOrigins(permissions.origins).forEach(async (siteId) => {
+      // Only part of the site's patterns may have been revoked
+      if (await hasPermission(siteId)) return;
       knownGrantedOptionalSites.delete(siteId);
       unregisterOptionalContentScript(siteId).catch((e) =>
         reportError(`Failed to unregister content script for ${siteId}`, e)
@@ -287,7 +289,7 @@ function requestOptionalSiteForTab(tab) {
     .then((granted) => {
       sendEvent('optionalSitePermission', { siteId, granted, src: 'icon' });
       if (!granted) {
-        return browser.runtime.openOptionsPage();
+        return openOptions('#sites');
       }
       knownGrantedOptionalSites.add(siteId);
       // onAdded registers the content script; reload so it runs on this page
@@ -297,6 +299,75 @@ function requestOptionalSiteForTab(tab) {
     })
     .catch((e) => reportError(`Permission request for ${siteId} failed`, e));
   return true;
+}
+
+/// #if PLATFORM == 'CHROME'
+/**
+ * Offer optional sites through Chrome's extensions menu (Chrome 133+): an
+ * "Allow" entry next to the puzzle piece, shown only while the tab is on a URL
+ * matching the pattern. No user gesture and no extra permission needed, as the
+ * tab URL is never read here: Chrome does the matching. The request is cleared
+ * on cross-origin navigation, hence it is re-added on every page load.
+ * On sites the extension already has access to (Google, ...) Chrome rejects
+ * the call; that is expected and ignored.
+ * A click on "Allow" grants the tab's top origin and fires permissions.onAdded,
+ * which registers the content script.
+ * Without the new extensions menu Chrome silently ignores the request.
+ */
+async function addHostAccessRequests(tabId) {
+  if (!FEATURES.HOST_ACCESS_REQUEST) return;
+  if (!chrome.permissions.addHostAccessRequest) return;
+
+  for (const siteId of Object.keys(OPTIONAL_SITES)) {
+    const site = OPTIONAL_SITES[siteId];
+    if (!FEATURES[site.featureFlag]) continue;
+    if (await hasPermission(siteId)) continue;
+
+    // Wildcard subdomain patterns also match the bare domain
+    const pattern =
+      site.patterns.find((p) => p.includes('://*.')) || site.patterns[0];
+    chrome.permissions
+      .addHostAccessRequest({ tabId, pattern })
+      .catch((e) =>
+        console.warn(`Host access request for ${siteId} failed`, e)
+      );
+  }
+}
+/// #endif
+
+/**
+ * Toolbar icon click not consumed by a permission request: open options.
+ * While the update badge is on, land on the optional sites block it announces.
+ * The badge is cleared either way.
+ */
+function openOptionsAfterBadge(action, consumed) {
+  action
+    .getBadgeText({})
+    .catch(() => '')
+    .then((badge) => {
+      action.setBadgeText({ text: '' });
+      if (!consumed) return openOptions(badge ? '#sites' : '');
+    })
+    .catch((e) => reportError('Failed to open options from the icon', e));
+}
+
+/**
+ * openOptionsPage() cannot take a fragment, so a deep link opens a tab.
+ * @param {string} hash - e.g. '#sites', or '' for the plain options page
+ */
+function openOptions(hash = '') {
+  /// #if PLATFORM == 'FIREFOX'
+  if (navigator.userAgent.toLowerCase().includes('android')) {
+    // Firefox Android has a bug in openOptionsPage()
+    // create a tab instead
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1795449
+    hash = hash || '#';
+  }
+  /// #endif
+  if (!hash) return browser.runtime.openOptionsPage();
+  return browser.tabs.create({
+    url: browser.runtime.getURL('options.html' + hash),
+  });
 }
 
 /**

@@ -27,22 +27,37 @@ export const OPTIONAL_SITES = {
 };
 
 /**
- * Check if we have permission for an optional site
+ * Which of a site's patterns are currently granted. A site can be partially
+ * granted: Chrome's extensions menu ("Allow" on a host access request) grants
+ * only the top origin of the tab, e.g. https://duckduckgo.com/* without
+ * https://*.duckduckgo.com/*.
+ * @param {string} siteId - The site identifier from OPTIONAL_SITES
+ * @returns {Promise<string[]>}
+ */
+async function grantedPatterns(siteId) {
+  const site = OPTIONAL_SITES[siteId];
+  if (!site) return [];
+
+  const granted = [];
+  for (const pattern of site.patterns) {
+    try {
+      if (await browser.permissions.contains({ origins: [pattern] })) {
+        granted.push(pattern);
+      }
+    } catch (e) {
+      console.error(`Error checking permission for ${siteId}:`, e);
+    }
+  }
+  return granted;
+}
+
+/**
+ * Check if we have permission for an optional site, i.e. any of its patterns
  * @param {string} siteId - The site identifier from OPTIONAL_SITES
  * @returns {Promise<boolean>} - Whether permission is granted
  */
 export async function hasPermission(siteId) {
-  const site = OPTIONAL_SITES[siteId];
-  if (!site) return false;
-
-  try {
-    return await browser.permissions.contains({
-      origins: site.patterns,
-    });
-  } catch (e) {
-    console.error(`Error checking permission for ${siteId}:`, e);
-    return false;
-  }
+  return (await grantedPatterns(siteId)).length > 0;
 }
 
 /**
@@ -73,13 +88,11 @@ export function requestPermission(siteId) {
  * @returns {Promise<boolean>} - Whether permission was successfully removed
  */
 export async function revokePermission(siteId) {
-  const site = OPTIONAL_SITES[siteId];
-  if (!site) return false;
+  const origins = await grantedPatterns(siteId);
+  if (origins.length === 0) return true;
 
   try {
-    return await browser.permissions.remove({
-      origins: site.patterns,
-    });
+    return await browser.permissions.remove({ origins });
   } catch (e) {
     console.error(`Error revoking permission for ${siteId}:`, e);
     return false;
@@ -116,7 +129,10 @@ export function matchOptionalSite(url) {
  */
 export function sitesForOrigins(origins) {
   if (!origins) return [];
-  return Object.keys(OPTIONAL_SITES).filter((siteId) =>
-    OPTIONAL_SITES[siteId].patterns.some((p) => origins.includes(p))
-  );
+  // Origins may be any pattern the browser granted (e.g. only the top origin),
+  // so match them against the site patterns instead of comparing strings.
+  const sites = origins
+    .map((origin) => matchOptionalSite(origin.replace(/\*$/, '')))
+    .filter(Boolean);
+  return [...new Set(sites)];
 }

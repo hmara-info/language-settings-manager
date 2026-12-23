@@ -12,12 +12,7 @@ import {
   updateRuntimeFeatures,
 } from './util';
 /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
-import {
-  OPTIONAL_SITES,
-  hasPermission,
-  requestPermission,
-  revokePermission,
-} from './permissions';
+import { mountOptionalSites } from './optional-sites-ui';
 /// #endif
 
 let onboarding = true;
@@ -177,9 +172,7 @@ storageGetSync('userSettings').then((settings) => {
 
   updatePermissionsState();
 
-  /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
-  updateRuntimeFeatures().then(renderOptionalSites);
-  /// #endif
+  showOptionalSites('options');
 });
 
 // Bind events
@@ -225,61 +218,49 @@ if (process.env.NODE_ENV === 'development') {
 
 // Functions
 
-/// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
-// Optional sites: one toggle per site. Only shown once the user has finished
-// the language setup, and only for sites whose feature flag is on.
-async function renderOptionalSites() {
-  const list = document.getElementById('optionalSitesList');
-  list.innerHTML = '';
-
-  const sites = Object.values(OPTIONAL_SITES).filter(
-    (site) => FEATURES[site.featureFlag]
-  );
-  if (sites.length === 0) return;
-
-  for (const site of sites) {
-    const granted = await hasPermission(site.id);
-    const item = document.createElement('li');
-    item.innerHTML = `
-      <label class="site-toggle">
-        <input type="checkbox" name="site" value="${site.id}" />
-        <span class="site-name"></span>
-        <span class="site-description"></span>
-      </label>`;
-    item.querySelector('input').checked = granted;
-    item.querySelector('.site-name').textContent = site.name;
-    item.querySelector('.site-description').textContent = site.description;
-    // `click`, not `change`: Firefox only accepts permissions.request()
-    // from a handler of a direct user input event
-    item.querySelector('input').addEventListener('click', toggleOptionalSite);
-    list.appendChild(item);
-  }
-
-  document.getElementById('optionalSites').classList.remove('hidden');
+/**
+ * Optional sites (DuckDuckGo, ...) are offered once the language setup is
+ * complete: right after the onboarding, and on every later visit.
+ * options.html#sites (toolbar icon, update badge) scrolls to the block.
+ * @param {string} source - reported with the permission event
+ */
+let optionalSitesShown = false;
+function showOptionalSites(source) {
+  /// #if PLATFORM == 'CHROME' || PLATFORM == 'FIREFOX'
+  if (optionalSitesShown) return;
+  optionalSitesShown = true;
+  const container = document.getElementById('optionalSites');
+  updateRuntimeFeatures()
+    .then(() => mountOptionalSites(container, { source }))
+    .then(() => {
+      if (location.hash !== '#sites' || container.classList.contains('hidden'))
+        return;
+      container.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      container.classList.add('highlight');
+    })
+    .catch((e) => reportError('Failed to show optional sites', e));
+  /// #endif
 }
 
-function toggleOptionalSite(e) {
-  const checkbox = e.target;
-  const siteId = checkbox.value;
+// Sites where the extension offers to switch the UI language,
+// for the onboarding summary
+const LANGUAGE_SWITCH_SITES = {
+  CT_GOOGLE_SEARCH: 'Google',
+  CT_WIKIPEDIA: 'Wikipedia',
+  CT_YOUTUBE: 'YouTube',
+  CT_FACEBOOK: 'Facebook',
+  CT_LINKEDIN: 'LinkedIn',
+};
 
-  if (checkbox.checked) {
-    // Must be called synchronously from the click handler
-    requestPermission(siteId).then((granted) => {
-      checkbox.checked = granted;
-      sendEvent('optionalSitePermission', { siteId, granted, src: 'options' });
-    });
-  } else {
-    revokePermission(siteId).then((removed) => {
-      checkbox.checked = !removed;
-      sendEvent('optionalSitePermission', {
-        siteId,
-        granted: !removed,
-        src: 'options',
-      });
-    });
-  }
+function updateLanguageSwitchSites() {
+  const names = Object.keys(LANGUAGE_SWITCH_SITES)
+    .filter((flag) => FEATURES[flag])
+    .map((flag) => LANGUAGE_SWITCH_SITES[flag]);
+  if (names.length === 0) return;
+  document.getElementById('languageSwitchSites').textContent = names
+    .join(', ')
+    .replace(/, ([^,]+)$/, ' та $1');
 }
-/// #endif
 
 function updatePermissionsState() {
   let is_18 = document.querySelector(
@@ -348,7 +329,9 @@ function saveAllLangPrefs(e) {
       const thankYouElement = document.getElementById(
         'onboardingPermissionFormSuccess'
       );
+      updateLanguageSwitchSites();
       thankYouElement.classList.remove('hidden');
+      showOptionalSites('onboarding');
       thankYouElement.scrollIntoView({
         block: 'start',
         inline: 'nearest',
