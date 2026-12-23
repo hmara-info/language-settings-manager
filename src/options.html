@@ -355,25 +355,20 @@
         </form>
       </section>
 
-      <section id="optionalSites" class="hidden">
-        <div class="step-name">Додатково. Сайти</div>
-        <h3>Де ще має працювати Лагідна Українізація?</h3>
-        <p class="hint">
-          Ці сайти вимкнені, доки ви їх не увімкнете. Браузер попросить дозвіл
-          на доступ лише до обраного сайту.
-        </p>
-        <ul id="optionalSitesList"></ul>
-      </section>
-
       <section id="onboardingPermissionFormSuccess" class="hidden">
         <h2>🏆 Визначилися з мовою!</h2>
         <p>Ви визначилися з мовами, які хочете бачити, а яких – ні.</p>
         <p>
           Відтепер розширення буде прибирати небажані мови з пошуку Google. А
-          якщо потрібно - пропонувати вам змінити мову сторінок Google,
-          Wikipedia, Facebook та LinkedIn.
+          якщо потрібно - пропонувати вам змінити мову сторінок
+          <span id="languageSwitchSites">Google та Wikipedia</span>.
         </p>
         <p>Дякуємо, користуєтеся послугами Лагідної Українізації!</p>
+      </section>
+
+      <section id="optionalSites" class="hidden">
+        <h3>Де ще має працювати Лагідна Українізація?</h3>
+        <ul class="optional-sites-list"></ul>
       </section>
 
       <section id="reset" class="hidden">
